@@ -1,21 +1,52 @@
-name: Build APK
+herename: Build APK
+
 on:
   push:
+    branches: [ main, master ]
   workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
+
       - uses: android-actions/setup-android@v3
-      - run: chmod +x gradlew && ./gradlew assembleDebug
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # إن رفعت ملف TurboDL.zip فقط إلى المستودع يُفك تلقائياً هنا
+      - name: Prepare project
+        run: |
+          if [ -f TurboDL.zip ]; then unzip -q -o TurboDL.zip; fi
+          if [ -d TurboDL ]; then echo "PROJ=TurboDL" >> "$GITHUB_ENV"; else echo "PROJ=." >> "$GITHUB_ENV"; fi
+
+      - name: Build debug APK
+        working-directory: ${{ env.PROJ }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Rename APK
+        run: cp "${{ env.PROJ }}"/app/build/outputs/apk/debug/*.apk TurboDL.apk
+
       - uses: actions/upload-artifact@v4
         with:
-          name: RayanTube-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-concurrency:
-  
+          name: TurboDL-apk
+          path: TurboDL.apk
+
+      # نشر الملف في Releases ليسهل تنزيله مباشرة من الهاتف
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: TurboDL build ${{ github.run_number }}
+          files: TurboDL.apk
